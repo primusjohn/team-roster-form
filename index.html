@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Team Roster Collection Form</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --card: #1f2937;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #22c55e;
+      --accent-2: #60a5fa;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(1200px 600px at 10% -10%, #1e293b 0%, var(--bg) 45%), var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; }
+    .container { max-width: 900px; margin: 40px auto; padding: 16px; }
+    .panel { background: linear-gradient(180deg, #0b1220, var(--panel)); border: 1px solid #1f2937; box-shadow: 0 20px 60px rgba(0,0,0,.5); border-radius: 18px; padding: 28px; }
+    h1 { margin: 0 0 6px; font-size: 28px; }
+    p { margin: 0 0 18px; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .row { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+
+    label { font-size: 14px; color: var(--text); }
+    input { width: 100%; background: #0b1220; color: var(--text); border: 1px solid #263043; border-radius: 12px; padding: 12px 14px; }
+    input:focus { border-color: var(--accent-2); box-shadow: 0 0 0 3px rgba(96,165,250,.15); }
+
+    .card { background: linear-gradient(180deg, #121a2b, var(--card)); border: 1px solid #243045; border-radius: 16px; padding: 16px; margin-top: 10px; }
+    .member-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+
+    .btn { border: 1px solid transparent; background: var(--accent-2); color: #07111f; font-weight: 600; padding: 10px 14px; border-radius: 12px; cursor: pointer; }
+    .btn.secondary { background: transparent; border-color: #334155; color: var(--text); }
+    .btn.danger { background: var(--danger); color: white; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+
+    .pill { display: inline-flex; align-items: center; gap: 8px; background: #0b1220; border: 1px dashed #263043; color: var(--muted); padding: 8px 12px; border-radius: 999px; font-size: 13px; }
+    .success { background: #052e1a; border: 1px solid #14532d; color: #bbf7d0; padding: 12px 14px; border-radius: 12px; margin-top: 14px; display:none; }
+    .error { background: #3b0a0a; border: 1px solid #7f1d1d; color: #fecaca; padding: 12px 14px; border-radius: 12px; margin-top: 14px; display:none; }
+    .required::after { content: " *"; color: var(--danger); }
+    .footer { margin-top: 26px; font-size: 12px; color: var(--muted); }
+    .divider { height: 1px; background: #253046; margin: 16px 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="panel">
+      <h1>Team Roster Collection</h1>
+      <p>Fill this form to submit your team roster. Data can go directly into a connected Google Sheet.</p>
+
+      <div class="pill" id="connStatus">Offline check: <span id="connText">…</span></div>
+
+      <form id="rosterForm" class="row">
+        <div class="grid">
+          <div>
+            <label for="leaderName" class="required">SMD Name</label>
+            <input id="leaderName" name="leaderName" placeholder="e.g., Priya Nair" required />
+          </div>
+          <div>
+            <label for="leaderEmail">SMD Email (optional)</label>
+            <input id="leaderEmail" name="leaderEmail" placeholder="name@company.com" type="email" />
+          </div>
+        </div>
+        <div class="divider"></div>
+        <label class="required">MD Name</label>
+        <div id="members" class="card"></div>
+        <div class="actions">
+          <button type="button" id="addMember" class="btn secondary">+ Add MD</button>
+          <button type="button" id="addFive" class="btn secondary">+5 Rows</button>
+        </div>
+        <div class="actions">
+          <button type="submit" class="btn">Submit</button>
+        </div>
+        <div id="success" class="success">✅ Submitted! Thank you.</div>
+        <div id="error" class="error">⚠️ Something went wrong. Please try again.</div>
+      </form>
+
+      <div class="divider"></div>
+      <details>
+        <summary><strong>Optional: Apps Script to connect Google Sheets</strong></summary>
+        <pre style="white-space:pre-wrap; background:#0b1220; border:1px solid #263043; padding:12px; border-radius:12px; color:#cbd5e1">
+function doPost(e) {
+  const SHEET_NAME = 'Sheet1';
+  const HEADERS = ['Timestamp','SMD Name','SMD Email','MD Name','MD Email'];
+
+  const ss = SpreadsheetApp.getActive();
+  const sheet = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
+
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(HEADERS);
+  } else {
+    const existing = sheet.getRange(1,1,1,HEADERS.length).getValues()[0];
+    if (existing.join('') === '') sheet.getRange(1,1,1,HEADERS.length).setValues([HEADERS]);
+  }
+
+  const data = JSON.parse(e.postData.contents);
+  const { leaderName, leaderEmail, members } = data;
+  const ts = new Date();
+
+  if (!leaderName || !members || !members.length) {
+    return ContentService.createTextOutput(JSON.stringify({ ok:false, error:'Missing fields' }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
+  const rows = members.map(m => [ts, leaderName, leaderEmail||'', m.name||'', m.email||'']);
+  sheet.getRange(sheet.getLastRow()+1, 1, rows.length, HEADERS.length).setValues(rows);
+
+  return ContentService.createTextOutput(JSON.stringify({ ok:true, inserted: rows.length }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+        </pre>
+      </details>
+
+      <p class="footer">This page runs entirely in your browser. No cookies or trackers.</p>
+    </div>
+  </div>
+
+  <script>
+    const ENDPOINT_URL = "https://script.google.com/macros/s/AKfycbxStKEAgMqfo6-jP-CBJxn86k3w193FhgesFRElxlw4xeubF4_fFt24lpdZ3HN2xGuS/exec";
+
+    const membersEl = document.getElementById('members');
+    const addBtn = document.getElementById('addMember');
+    const addFiveBtn = document.getElementById('addFive');
+    const form = document.getElementById('rosterForm');
+    const success = document.getElementById('success');
+    const error = document.getElementById('error');
+    const connText = document.getElementById('connText');
+
+    function updateConn() {
+      connText.textContent = navigator.onLine ? 'Online' : 'Offline';
+    }
+    window.addEventListener('online', updateConn);
+    window.addEventListener('offline', updateConn);
+    updateConn();
+
+    const createMemberRow = () => {
+      const row = document.createElement('div');
+      row.className = 'member-row';
+      row.innerHTML = `
+        <div>
+          <label>MD Name</label>
+          <input name="memberName" placeholder="e.g., Dr. Alex Mathew" required />
+        </div>
+        <div>
+          <label>MD Email (optional)</label>
+          <input name="memberEmail" placeholder="alex@company.com" type="email" />
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn danger" data-remove>Remove</button>
+        </div>`;
+      return row;
+    };
+
+    const ensureAtLeastOneRow = () => {
+      if (!membersEl.children.length) membersEl.appendChild(createMemberRow());
+    };
+
+    addBtn.addEventListener('click', () => membersEl.appendChild(createMemberRow()));
+    addFiveBtn.addEventListener('click', () => { for (let i=0;i<5;i++) membersEl.appendChild(createMemberRow()); });
+
+    membersEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const row = btn.closest('.member-row');
+      if (btn.hasAttribute('data-remove')) row.remove();
+      ensureAtLeastOneRow();
+    });
+
+    const collectData = () => {
+      const leaderName = document.getElementById('leaderName').value.trim();
+      const leaderEmail = document.getElementById('leaderEmail').value.trim();
+      const members = [...membersEl.querySelectorAll('.member-row')].map(r => ({
+        name: r.querySelector('input[name="memberName"]').value.trim(),
+        email: r.querySelector('input[name="memberEmail"]').value.trim()
+      })).filter(m => m.name);
+      return { leaderName, leaderEmail, members };
+    };
+
+    async function postToSheet(data) {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 12000);
+      try {
+        const resp = await fetch(ENDPOINT_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(data),
+          signal: controller.signal
+        });
+        clearTimeout(t);
+        let json = null;
+        try { json = await resp.json(); } catch (_) {}
+        if (resp.ok && (!json || json.ok !== false)) return { ok: true, mode: 'standard', json };
+        return { ok: false, error: 'HTTP ' + resp.status };
+      } catch (err) {
+        clearTimeout(t);
+        try {
+          await fetch(ENDPOINT_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(data)
+          });
+          return { ok: true, mode: 'fallback' };
+        } catch (err2) {
+          return { ok: false, error: String(err2 && err2.message || err && err.message || 'Network error') };
+        }
+      }
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      success.style.display = 'none';
+      error.style.display = 'none';
+      const data = collectData();
+      if (!data.leaderName) { alert('Please enter the SMD Name.'); return; }
+      if (!data.members.length) { alert('Please add at least one MD.'); return; }
+      if (!navigator.onLine) { alert('You seem to be offline. Please reconnect and try again.'); return; }
+
+      const result = await postToSheet(data);
+      if (result.ok) {
+        success.textContent = result.mode === 'fallback'
+          ? '✅ Submitted! (Fallback mode). Please check the Sheet to confirm rows were added.'
+          : '✅ Submitted! Thank you.';
+        success.style.display = 'block';
+        form.reset();
+        membersEl.innerHTML = '';
+        ensureAtLeastOneRow();
+      } else {
+        console.error('Submit failed:', result.error);
+        error.textContent = '⚠️ Failed to submit: ' + (result.error || 'Unknown error');
+        error.style.display = 'block';
+      }
+    });
+
+    ensureAtLeastOneRow();
+  </script>
+</body>
+</html>
